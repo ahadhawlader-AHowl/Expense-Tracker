@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User financial configuration, categories, and theme preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "openingBalance": {
+          "type": "number",
+          "description": "Opening balance before first tracked entry."
+        },
+        "currencySymbol": {
+          "type": "string",
+          "description": "Display currency symbol such as ৳ or $."
+        },
+        "expenseCategories": {
+          "type": "array",
+          "description": "Ordered list of expense category names."
+        },
+        "incomeCategories": {
+          "type": "array",
+          "description": "Ordered list of income category names."
+        },
+        "themeId": {
+          "type": "string",
+          "enum": ["auto", "light", "dark", "ocean", "sunset", "midnight", "custom"],
+          "description": "Selected app color theme identifier."
+        },
+        "customBgHex": {
+          "type": "string",
+          "description": "Custom background hex color (#RRGGBB)."
+        },
+        "customAccHex": {
+          "type": "string",
+          "description": "Custom accent hex color (#RRGGBB)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "openingBalance", "currencySymbol", "expenseCategories", "incomeCategories", "themeId", "customBgHex", "customAccHex", "createdAt", "updatedAt"]
+    },
+    "TransactionEntry": {
+      "title": "TransactionEntry",
+      "description": "An income or expense entry logged on a specific date.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["exp", "inc"],
+          "description": "Transaction type: exp (expense) or inc (income)."
+        },
+        "date": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category name (1 to 30 chars)."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive monetary amount."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note (0 to 120 chars)."
+        },
+        "clientTs": {
+          "type": "integer",
+          "description": "Client creation epoch millis for ordering within a day."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "type", "date", "category", "amount", "note", "clientTs", "createdAt", "updatedAt"]
+    },
+    "KeepNote": {
+      "title": "KeepNote",
+      "description": "A Keep-style ruled text note or checklist with optional attached photos.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "noteType": {
+          "type": "string",
+          "enum": ["text", "list"],
+          "description": "Whether the note is a ruled text note or checklist."
+        },
+        "title": {
+          "type": "string",
+          "description": "Note title (0 to 80 chars)."
+        },
+        "body": {
+          "type": "string",
+          "description": "Text body for ruled text notes."
+        },
+        "items": {
+          "type": "array",
+          "description": "Checklist items [{text, done}]."
+        },
+        "photos": {
+          "type": "array",
+          "description": "Attached compressed JPEG base64 thumbnails (max 4)."
+        },
+        "sortOrderTs": {
+          "type": "integer",
+          "description": "Timestamp millis for sorting notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "noteType", "title", "body", "items", "photos", "sortOrderTs", "createdAt", "updatedAt"]
+    },
+    "ContactProfile": {
+      "title": "ContactProfile",
+      "description": "Personal contact card and vCard export details isolated to the owner.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "photoBase64": {
+          "type": "string",
+          "description": "Compressed JPEG base64 avatar."
+        },
+        "firstName": {
+          "type": "string"
+        },
+        "lastName": {
+          "type": "string"
+        },
+        "dob": {
+          "type": "string"
+        },
+        "phones": {
+          "type": "array"
+        },
+        "addressLines": {
+          "type": "array"
+        },
+        "workLines": {
+          "type": "array"
+        },
+        "socials": {
+          "type": "array"
+        },
+        "extras": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "photoBase64", "firstName", "lastName", "dob", "phones", "addressLines", "workLines", "socials", "extras", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Stores user financial settings, categories, and theme config."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionEntry" },
+      "description": "Stores user income and expense entries."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/KeepNote" },
+      "description": "Stores Keep-style text notes, checklists, and photo attachments."
+    },
+    "/users/{userId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/ContactProfile" },
+      "description": "Stores user private contact card & vCard info."
+    }
+  }
+}

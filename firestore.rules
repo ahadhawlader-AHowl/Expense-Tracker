@@ -1,0 +1,199 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidHex(hex) {
+      return hex is string && hex.size() == 7 && hex.matches('^#[0-9A-Fa-f]{6}$');
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId == userId &&
+        (data.openingBalance is int || data.openingBalance is float) &&
+        data.openingBalance >= -1000000000 &&
+        data.openingBalance <= 1000000000 &&
+        data.currencySymbol is string &&
+        data.currencySymbol.size() <= 8 &&
+        data.expenseCategories is list &&
+        data.expenseCategories.size() >= 1 &&
+        data.expenseCategories.size() <= 50 &&
+        data.expenseCategories[0] is string &&
+        data.incomeCategories is list &&
+        data.incomeCategories.size() >= 1 &&
+        data.incomeCategories.size() <= 50 &&
+        data.incomeCategories[0] is string &&
+        data.themeId in ['auto', 'light', 'dark', 'ocean', 'sunset', 'midnight', 'custom'] &&
+        isValidHex(data.customBgHex) &&
+        isValidHex(data.customAccHex) &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId == userId &&
+        data.type in ['exp', 'inc'] &&
+        data.date is string &&
+        data.date.size() == 10 &&
+        data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.category is string &&
+        data.category.size() >= 1 &&
+        data.category.size() <= 30 &&
+        (data.amount is int || data.amount is float) &&
+        data.amount > 0 &&
+        data.amount <= 1000000000 &&
+        data.note is string &&
+        data.note.size() <= 120 &&
+        data.clientTs is int &&
+        data.clientTs > 0 &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidNote(data, userId) {
+      return data.userId == userId &&
+        data.noteType in ['text', 'list'] &&
+        data.title is string &&
+        data.title.size() <= 80 &&
+        data.body is string &&
+        data.body.size() <= 10000 &&
+        data.items is list &&
+        data.items.size() <= 100 &&
+        (data.items.size() == 0 || data.items[0] is map) &&
+        data.photos is list &&
+        data.photos.size() <= 4 &&
+        (data.photos.size() == 0 || data.photos[0] is string) &&
+        data.sortOrderTs is int &&
+        data.sortOrderTs > 0 &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    function isValidProfile(data, userId) {
+      return data.userId == userId &&
+        data.photoBase64 is string &&
+        data.photoBase64.size() <= 400000 &&
+        data.firstName is string &&
+        data.firstName.size() <= 60 &&
+        data.lastName is string &&
+        data.lastName.size() <= 60 &&
+        data.dob is string &&
+        data.dob.size() <= 10 &&
+        data.phones is list &&
+        data.phones.size() <= 10 &&
+        (data.phones.size() == 0 || data.phones[0] is string) &&
+        data.addressLines is list &&
+        data.addressLines.size() <= 5 &&
+        (data.addressLines.size() == 0 || data.addressLines[0] is string) &&
+        data.workLines is list &&
+        data.workLines.size() <= 5 &&
+        (data.workLines.size() == 0 || data.workLines[0] is string) &&
+        data.socials is list &&
+        data.socials.size() <= 15 &&
+        (data.socials.size() == 0 || data.socials[0] is string) &&
+        data.extras is list &&
+        data.extras.size() <= 20 &&
+        (data.extras.size() == 0 || data.extras[0] is map) &&
+        data.createdAt is timestamp &&
+        data.createdAt <= request.time &&
+        data.updatedAt is timestamp &&
+        data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId) && isValidId(settingId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(settingId) &&
+        incoming().keys().hasAll(['userId', 'openingBalance', 'currencySymbol', 'expenseCategories', 'incomeCategories', 'themeId', 'customBgHex', 'customAccHex', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'openingBalance', 'currencySymbol', 'expenseCategories', 'incomeCategories', 'themeId', 'customBgHex', 'customAccHex', 'createdAt', 'updatedAt']) &&
+        isValidUserSettings(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(settingId) &&
+        isValidUserSettings(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['openingBalance', 'currencySymbol', 'expenseCategories', 'incomeCategories', 'themeId', 'customBgHex', 'customAccHex', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(settingId);
+    }
+
+    match /users/{userId}/transactions/{transactionId} {
+      allow get: if isOwner(userId) && isValidId(transactionId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(transactionId) &&
+        incoming().keys().hasAll(['userId', 'type', 'date', 'category', 'amount', 'note', 'clientTs', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'type', 'date', 'category', 'amount', 'note', 'clientTs', 'createdAt', 'updatedAt']) &&
+        isValidTransaction(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(transactionId) &&
+        isValidTransaction(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['type', 'date', 'category', 'amount', 'note', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(transactionId);
+    }
+
+    match /users/{userId}/notes/{noteId} {
+      allow get: if isOwner(userId) && isValidId(noteId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(noteId) &&
+        incoming().keys().hasAll(['userId', 'noteType', 'title', 'body', 'items', 'photos', 'sortOrderTs', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'noteType', 'title', 'body', 'items', 'photos', 'sortOrderTs', 'createdAt', 'updatedAt']) &&
+        isValidNote(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(noteId) &&
+        isValidNote(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'items', 'photos', 'sortOrderTs', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(noteId);
+    }
+
+    match /users/{userId}/profile/{profileId} {
+      allow get: if isOwner(userId) && isValidId(profileId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        isValidId(profileId) &&
+        incoming().keys().hasAll(['userId', 'photoBase64', 'firstName', 'lastName', 'dob', 'phones', 'addressLines', 'workLines', 'socials', 'extras', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'photoBase64', 'firstName', 'lastName', 'dob', 'phones', 'addressLines', 'workLines', 'socials', 'extras', 'createdAt', 'updatedAt']) &&
+        isValidProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+        isValidId(profileId) &&
+        isValidProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['photoBase64', 'firstName', 'lastName', 'dob', 'phones', 'addressLines', 'workLines', 'socials', 'extras', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(profileId);
+    }
+  }
+}

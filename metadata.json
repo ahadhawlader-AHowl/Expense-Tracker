@@ -1,0 +1,6 @@
+{
+  "name": "Expense Tracker",
+  "description": "Personal 25th-to-24th cycle expense tracker with custom categories, Keep-style notes and checklists, vCard profile, themes, and app lock.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
