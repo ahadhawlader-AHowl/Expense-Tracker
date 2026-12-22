@@ -7,6 +7,7 @@ import com.example.data.local.LocalPreferencesRepository
 import com.example.data.local.LockMode
 import com.example.data.local.LockSettings
 import com.example.data.local.OfflineExpenseRepository
+import com.example.data.local.ReopenScreenMode
 import com.example.data.model.ContactProfile
 import com.example.data.model.CycleMath
 import com.example.data.model.DefaultCategories
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -69,6 +71,15 @@ class MainViewModel(
   val fabOnRight: StateFlow<Boolean> = localPrefs.fabOnRight
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), true)
 
+  val reopenScreenMode: StateFlow<ReopenScreenMode> = localPrefs.reopenScreenMode
+    .stateIn(viewModelScope, SharingStarted.Eagerly, ReopenScreenMode.LAST_SCREEN)
+
+  private val _initialScreen = MutableStateFlow("HOME" to "NONE")
+  val initialScreen: StateFlow<Pair<String, String>> = _initialScreen.asStateFlow()
+
+  private val _resetToHomeOnReopen = MutableStateFlow(false)
+  val resetToHomeOnReopen: StateFlow<Boolean> = _resetToHomeOnReopen.asStateFlow()
+
   private val _selectedCycleKey = MutableStateFlow(CycleMath.currentCycleKey())
   val selectedCycleKey: StateFlow<String> = _selectedCycleKey.asStateFlow()
 
@@ -92,14 +103,20 @@ class MainViewModel(
 
   init {
     viewModelScope.launch {
-      localPrefs.lockSettings.collect { ls ->
-        if (!lockInitialized) {
-          lockInitialized = true
-          if (ls.mode != LockMode.NONE) {
-            _isLocked.value = true
-          }
-          _lockReady.value = true
+      val ls = localPrefs.lockSettings.first()
+      val reopenMode = localPrefs.reopenScreenMode.first()
+      val savedScreen = localPrefs.lastScreen.first()
+      if (!lockInitialized) {
+        lockInitialized = true
+        if (ls.mode != LockMode.NONE) {
+          _isLocked.value = true
         }
+        _initialScreen.value = if (reopenMode == ReopenScreenMode.LAST_SCREEN) {
+          savedScreen
+        } else {
+          "HOME" to "NONE"
+        }
+        _lockReady.value = true
       }
     }
     viewModelScope.launch {
@@ -116,11 +133,19 @@ class MainViewModel(
   }
 
   fun onAppForegrounded() {
+    val elapsed = if (backgroundedAtMs > 0L) System.currentTimeMillis() - backgroundedAtMs else 0L
     val ls = lockSettings.value
-    if (ls.mode != LockMode.NONE && backgroundedAtMs > 0L && System.currentTimeMillis() - backgroundedAtMs > 15_000L) {
+    if (ls.mode != LockMode.NONE && elapsed > 15_000L) {
       _isLocked.value = true
     }
+    if (reopenScreenMode.value == ReopenScreenMode.HOME && elapsed > 15_000L) {
+      _resetToHomeOnReopen.value = true
+    }
     backgroundedAtMs = 0L
+  }
+
+  fun consumeResetToHomeOnReopen() {
+    _resetToHomeOnReopen.value = false
   }
 
   suspend fun tryUnlock(secret: String): Boolean {
@@ -343,6 +368,41 @@ class MainViewModel(
 
   fun setFabOnRight(onRight: Boolean) {
     viewModelScope.launch { localPrefs.setFabOnRight(onRight) }
+  }
+
+  fun setReopenScreenMode(mode: ReopenScreenMode) {
+    viewModelScope.launch {
+      localPrefs.setReopenScreenMode(mode)
+      showToast("Reopen screen: ${mode.label}")
+    }
+  }
+
+  fun saveLastScreen(tab: String, overlay: String) {
+    viewModelScope.launch { localPrefs.saveLastScreen(tab, overlay) }
+  }
+
+  fun resetAllData(onComplete: () -> Unit) {
+    noteSaveJobs.values.forEach { it.cancel() }
+    noteSaveJobs.clear()
+    profileSaveJob?.cancel()
+    profileSaveJob = null
+    viewModelScope.launch {
+      val res = repository.resetAllData()
+      if (res.isSuccess) {
+        localPrefs.clearAllPreferences()
+        _isLocked.value = false
+        cycleManuallySelected = false
+        _selectedCycleKey.value = CycleMath.currentCycleKey()
+        _selectedDayIso.value = null
+        _initialScreen.value = "HOME" to "NONE"
+        _resetToHomeOnReopen.value = false
+        backgroundedAtMs = 0L
+        showToast("App reset to fresh install")
+        onComplete()
+      } else {
+        showToast("Couldn't reset app data.")
+      }
+    }
   }
 
   suspend fun verifyCurrentSecret(candidate: String): Boolean {

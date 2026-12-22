@@ -34,10 +34,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -48,6 +51,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.LockMode
 import com.example.data.local.LockSettings
+import com.example.data.local.ReopenScreenMode
 import com.example.data.model.ContactProfile
 import com.example.data.model.CycleMath
 import com.example.data.model.KeepNote
@@ -98,6 +103,7 @@ private enum class SettingsSubPage(val title: String) {
   CYCLE("Month cycle"),
   PRIVACY("Privacy"),
   THEME("Theme"),
+  REOPEN("Reopen screen"),
   EXPORT("Export data"),
   ABOUT("About"),
   COFFEE("Buy me a coffee"),
@@ -107,11 +113,14 @@ private enum class SettingsSubPage(val title: String) {
 fun SettingsScreen(
   userSettings: UserSettings,
   lockSettings: LockSettings,
+  reopenScreenMode: ReopenScreenMode,
   transactions: List<TransactionEntry>,
   notes: List<KeepNote>,
   profile: ContactProfile,
   onSaveCycleStartDay: (Int) -> Unit,
   onSaveTheme: (themeId: String, customBgHex: String?, customAccHex: String?) -> Unit,
+  onSetReopenScreenMode: (ReopenScreenMode) -> Unit,
+  onResetAllData: (onComplete: () -> Unit) -> Unit,
   onVerifyCurrentSecret: suspend (String) -> Boolean,
   onSetAppLock: (LockMode, String, Boolean) -> Unit,
   onToggleBiometric: (Boolean) -> Unit,
@@ -122,12 +131,23 @@ fun SettingsScreen(
   var showCoffeeDetails by remember(subPage) { mutableStateOf(false) }
   var versionInfoTrigger by remember { mutableIntStateOf(0) }
   var showVersionInfo by remember(subPage) { mutableStateOf(false) }
+  var resetWarningTrigger by remember { mutableIntStateOf(0) }
+  var showResetWarning by remember(subPage) { mutableStateOf(false) }
+  var showResetDialog by remember { mutableStateOf(false) }
 
   LaunchedEffect(versionInfoTrigger) {
     if (versionInfoTrigger > 0) {
       showVersionInfo = true
       delay(1800)
       showVersionInfo = false
+    }
+  }
+
+  LaunchedEffect(resetWarningTrigger) {
+    if (resetWarningTrigger > 0) {
+      showResetWarning = true
+      delay(2800)
+      showResetWarning = false
     }
   }
 
@@ -214,6 +234,25 @@ fun SettingsScreen(
                 SettingsRow("Theme", ThemePresetId.fromKey(userSettings.themeId).label) {
                   subPage = SettingsSubPage.THEME
                 }
+                SettingsRow(
+                  title = "Reopen screen",
+                  trailingText = reopenScreenMode.label,
+                  testTag = "settings_reopen_row",
+                ) {
+                  subPage = SettingsSubPage.REOPEN
+                }
+                SettingsRow(
+                  title = "Reset",
+                  showChevron = false,
+                  titleColor = colors.exp,
+                  testTag = "settings_reset_row",
+                ) {
+                  if (lockSettings.mode == LockMode.NONE) {
+                    resetWarningTrigger++
+                  } else {
+                    showResetDialog = true
+                  }
+                }
                 SettingsRow("About") {
                   subPage = SettingsSubPage.ABOUT
                 }
@@ -253,6 +292,15 @@ fun SettingsScreen(
               ThemeSettingsSection(
                 userSettings = userSettings,
                 onSaveTheme = onSaveTheme,
+              )
+            }
+          }
+
+          SettingsSubPage.REOPEN -> {
+            item(key = "reopen_page") {
+              ReopenScreenSettingsSection(
+                selectedMode = reopenScreenMode,
+                onSelectMode = onSetReopenScreenMode,
               )
             }
           }
@@ -325,6 +373,48 @@ fun SettingsScreen(
             .testTag("version_info_toast"),
         )
       }
+      AnimatedVisibility(
+        visible = showResetWarning && subPage == SettingsSubPage.MAIN,
+        enter = fadeIn(animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)),
+        exit = fadeOut(animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)),
+        modifier = Modifier
+          .align(Alignment.Center)
+          .padding(horizontal = 24.dp),
+      ) {
+        Surface(
+          shape = RoundedCornerShape(16.dp),
+          color = colors.card,
+          border = BorderStroke(1.dp, colors.line),
+          shadowElevation = 6.dp,
+          modifier = Modifier
+            .widthIn(max = 360.dp)
+            .fillMaxWidth()
+            .testTag("reset_requires_credentials_popup"),
+        ) {
+          Text(
+            text = "Reset can only be done after setting your credentials.",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = colors.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+          )
+        }
+      }
+
+      if (showResetDialog && lockSettings.mode != LockMode.NONE) {
+        ResetAppConfirmDialog(
+          lockSettings = lockSettings,
+          onVerifyCurrentSecret = onVerifyCurrentSecret,
+          onConfirmReset = {
+            showResetDialog = false
+            onResetAllData {
+              subPage = SettingsSubPage.MAIN
+            }
+          },
+          onDismiss = { showResetDialog = false },
+        )
+      }
       }
     }
   }
@@ -335,17 +425,20 @@ private fun SettingsRow(
   title: String,
   trailingText: String? = null,
   showChevron: Boolean = true,
+  titleColor: Color? = null,
+  testTag: String? = null,
   onClick: () -> Unit,
 ) {
   val colors = LocalLedgerColors.current
+  val baseModifier = Modifier
+    .fillMaxWidth()
+    .clip(RoundedCornerShape(16.dp))
+    .clickable(onClick = onClick)
   Surface(
     shape = RoundedCornerShape(16.dp),
     color = colors.card,
     border = BorderStroke(1.dp, colors.line),
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(16.dp))
-      .clickable(onClick = onClick),
+    modifier = if (testTag != null) baseModifier.testTag(testTag) else baseModifier,
   ) {
     Row(
       modifier = Modifier
@@ -354,7 +447,7 @@ private fun SettingsRow(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text(title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+      Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor ?: colors.ink)
       Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (trailingText != null) {
           Text(trailingText, style = MaterialTheme.typography.bodyMedium, color = colors.mute)
@@ -365,6 +458,198 @@ private fun SettingsRow(
       }
     }
   }
+}
+
+@Composable
+private fun ReopenScreenSettingsSection(
+  selectedMode: ReopenScreenMode,
+  onSelectMode: (ReopenScreenMode) -> Unit,
+) {
+  val colors = LocalLedgerColors.current
+  Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Text(
+      text = "Choose which screen opens when you reopen the app.",
+      style = MaterialTheme.typography.bodyMedium,
+      color = colors.mute,
+    )
+    val options = listOf(
+      Triple(
+        ReopenScreenMode.LAST_SCREEN,
+        "Where left",
+        "Reopen the last tab or screen you were using.",
+      ),
+      Triple(
+        ReopenScreenMode.HOME,
+        "Home tab",
+        "Always start on the Home tab when reopening the app.",
+      ),
+    )
+    options.forEach { (mode, title, subtitle) ->
+      val selected = selectedMode == mode
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = colors.card,
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) colors.acc else colors.line),
+        modifier = Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(16.dp))
+          .clickable { onSelectMode(mode) }
+          .testTag("reopen_option_${mode.key}"),
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.ink)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.mute)
+          }
+          if (selected) {
+            Icon(
+              imageVector = Icons.Rounded.CheckCircle,
+              contentDescription = "Selected",
+              tint = colors.acc,
+              modifier = Modifier.size(22.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ResetAppConfirmDialog(
+  lockSettings: LockSettings,
+  onVerifyCurrentSecret: suspend (String) -> Boolean,
+  onConfirmReset: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val colors = LocalLedgerColors.current
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+
+  val isPin = lockSettings.mode == LockMode.PIN
+  val bioReady = lockSettings.biometricEnabled && BiometricHelper.isBiometricAvailable(context)
+
+  var secret by remember { mutableStateOf("") }
+  var errorText by remember { mutableStateOf<String?>(null) }
+  var isVerifying by remember { mutableStateOf(false) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    containerColor = colors.card,
+    titleContentColor = colors.ink,
+    textContentColor = colors.ink,
+    title = {
+      Text(
+        text = "Reset app",
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = "This will erase all entries, notes, profile details, restore all deleted categories, and remove your PIN, password, and biometric lock so the app starts like a fresh install.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = colors.mute,
+        )
+        OutlinedTextField(
+          value = secret,
+          onValueChange = { raw ->
+            secret = if (isPin) raw.filter { it.isDigit() }.take(6) else raw
+            errorText = null
+          },
+          placeholder = { Text(if (isPin) "Enter current PIN" else "Enter current password") },
+          singleLine = true,
+          visualTransformation = PasswordVisualTransformation(),
+          keyboardOptions = KeyboardOptions(
+            keyboardType = if (isPin) KeyboardType.NumberPassword else KeyboardType.Password,
+          ),
+          shape = RoundedCornerShape(12.dp),
+          colors = ledgerFieldColors(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("reset_secret_input"),
+        )
+        if (bioReady) {
+          OutlinedButton(
+            onClick = {
+              BiometricHelper.promptBiometric(
+                context = context,
+                title = "Confirm Reset",
+                subtitle = "Verify your fingerprint or face to reset the app",
+                onSuccess = onConfirmReset,
+                onError = { msg -> errorText = msg },
+              )
+            },
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, colors.line),
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(48.dp)
+              .testTag("reset_biometric_button"),
+          ) {
+            Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = colors.acc)
+            Spacer(Modifier.width(6.dp))
+            Text("Use fingerprint or face", color = colors.ink)
+          }
+        }
+        if (errorText != null) {
+          Text(errorText!!, style = MaterialTheme.typography.bodySmall, color = colors.exp)
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        enabled = !isVerifying,
+        onClick = {
+          if (secret.isEmpty()) {
+            errorText = "Enter your ${if (isPin) "PIN" else "password"} to continue."
+            return@Button
+          }
+          isVerifying = true
+          scope.launch {
+            try {
+              if (onVerifyCurrentSecret(secret)) {
+                onConfirmReset()
+              } else {
+                secret = ""
+                errorText = "Wrong ${if (isPin) "PIN" else "password"}. Try again."
+              }
+            } finally {
+              isVerifying = false
+            }
+          }
+        },
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = colors.exp,
+          contentColor = if (colors.isDark) colors.bg else Color.White,
+        ),
+        modifier = Modifier
+          .height(48.dp)
+          .testTag("reset_confirm_button"),
+      ) {
+        Text("Reset app")
+      }
+    },
+    dismissButton = {
+      TextButton(
+        onClick = onDismiss,
+        modifier = Modifier.height(48.dp),
+      ) {
+        Text("Cancel", color = colors.acc)
+      }
+    },
+  )
 }
 
 @Composable

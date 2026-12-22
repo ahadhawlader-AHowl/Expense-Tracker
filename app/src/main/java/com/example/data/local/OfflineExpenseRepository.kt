@@ -198,6 +198,10 @@ class OfflineExpenseRepository(private val dao: ExpenseDao) {
     )
   }
 
+  suspend fun resetAllData(): Result<Unit> = runCatchingSafe {
+    dao.resetAllData()
+  }
+
   private inline fun <T> runCatchingSafe(block: () -> T): Result<T> = try {
     Result.success(block())
   } catch (e: CancellationException) {

@@ -143,6 +143,9 @@ private fun OfflineExpenseTrackerRoot() {
   val lockSettings by viewModel.lockSettings.collectAsStateWithLifecycle()
   val isLocked by viewModel.isLocked.collectAsStateWithLifecycle()
   val lockReady by viewModel.lockReady.collectAsStateWithLifecycle()
+  val reopenScreenMode by viewModel.reopenScreenMode.collectAsStateWithLifecycle()
+  val initialScreen by viewModel.initialScreen.collectAsStateWithLifecycle()
+  val resetToHomeOnReopen by viewModel.resetToHomeOnReopen.collectAsStateWithLifecycle()
   val fabOnRight by viewModel.fabOnRight.collectAsStateWithLifecycle()
   val selectedCycleKey by viewModel.selectedCycleKey.collectAsStateWithLifecycle()
   val selectedDayIso by viewModel.selectedDayIso.collectAsStateWithLifecycle()
@@ -172,6 +175,30 @@ private fun OfflineExpenseTrackerRoot() {
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     var activeOverlay by rememberSaveable { mutableStateOf(ModalOverlay.NONE) }
+    var hasRestoredInitialScreen by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(lockReady) {
+      if (lockReady && !hasRestoredInitialScreen) {
+        val (savedTab, savedOverlay) = initialScreen
+        currentTab = MainTab.entries.firstOrNull { it.name == savedTab } ?: MainTab.HOME
+        activeOverlay = ModalOverlay.entries.firstOrNull { it.name == savedOverlay } ?: ModalOverlay.NONE
+        hasRestoredInitialScreen = true
+      }
+    }
+
+    LaunchedEffect(resetToHomeOnReopen) {
+      if (resetToHomeOnReopen) {
+        currentTab = MainTab.HOME
+        activeOverlay = ModalOverlay.NONE
+        viewModel.consumeResetToHomeOnReopen()
+      }
+    }
+
+    LaunchedEffect(currentTab, activeOverlay, hasRestoredInitialScreen) {
+      if (hasRestoredInitialScreen) {
+        viewModel.saveLastScreen(currentTab.name, activeOverlay.name)
+      }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
       if (!lockReady) {
@@ -349,11 +376,20 @@ private fun OfflineExpenseTrackerRoot() {
             SettingsScreen(
               userSettings = resolvedSettings,
               lockSettings = lockSettings,
+              reopenScreenMode = reopenScreenMode,
               transactions = allTx,
               notes = allNotes,
               profile = curProfile,
               onSaveCycleStartDay = viewModel::saveCycleStartDay,
               onSaveTheme = viewModel::saveTheme,
+              onSetReopenScreenMode = viewModel::setReopenScreenMode,
+              onResetAllData = { onComplete ->
+                viewModel.resetAllData {
+                  onComplete()
+                  currentTab = MainTab.HOME
+                  activeOverlay = ModalOverlay.NONE
+                }
+              },
               onVerifyCurrentSecret = viewModel::verifyCurrentSecret,
               onSetAppLock = viewModel::setAppLock,
               onToggleBiometric = viewModel::toggleBiometric,

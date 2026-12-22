@@ -28,6 +28,15 @@ enum class LockMode(val key: String) {
   }
 }
 
+enum class ReopenScreenMode(val key: String, val label: String) {
+  LAST_SCREEN("last", "Where left"),
+  HOME("home", "Home tab");
+
+  companion object {
+    fun fromKey(key: String?): ReopenScreenMode = entries.firstOrNull { it.key == key } ?: LAST_SCREEN
+  }
+}
+
 data class LockSettings(
   val mode: LockMode = LockMode.NONE,
   val hashHex: String = "",
@@ -45,6 +54,9 @@ class LocalPreferencesRepository(private val context: Context) {
     val LOCAL_THEME_ID = stringPreferencesKey("local_theme_id")
     val LOCAL_BG_HEX = stringPreferencesKey("local_bg_hex")
     val LOCAL_ACC_HEX = stringPreferencesKey("local_acc_hex")
+    val REOPEN_MODE = stringPreferencesKey("reopen_mode")
+    val LAST_TAB = stringPreferencesKey("last_tab")
+    val LAST_OVERLAY = stringPreferencesKey("last_overlay")
   }
 
   val lockSettings: Flow<LockSettings> = context.dataStore.data.map { prefs ->
@@ -68,6 +80,14 @@ class LocalPreferencesRepository(private val context: Context) {
     )
   }
 
+  val reopenScreenMode: Flow<ReopenScreenMode> = context.dataStore.data.map { prefs ->
+    ReopenScreenMode.fromKey(prefs[Keys.REOPEN_MODE])
+  }
+
+  val lastScreen: Flow<Pair<String, String>> = context.dataStore.data.map { prefs ->
+    (prefs[Keys.LAST_TAB] ?: "HOME") to (prefs[Keys.LAST_OVERLAY] ?: "NONE")
+  }
+
   suspend fun saveLocalTheme(themeId: String, bgHex: String, accHex: String) {
     context.dataStore.edit { prefs ->
       prefs[Keys.LOCAL_THEME_ID] = themeId
@@ -79,6 +99,25 @@ class LocalPreferencesRepository(private val context: Context) {
   suspend fun setFabOnRight(onRight: Boolean) {
     context.dataStore.edit { prefs ->
       prefs[Keys.FAB_ON_RIGHT] = onRight
+    }
+  }
+
+  suspend fun setReopenScreenMode(mode: ReopenScreenMode) {
+    context.dataStore.edit { prefs ->
+      prefs[Keys.REOPEN_MODE] = mode.key
+    }
+  }
+
+  suspend fun saveLastScreen(tab: String, overlay: String) {
+    context.dataStore.edit { prefs ->
+      prefs[Keys.LAST_TAB] = tab
+      prefs[Keys.LAST_OVERLAY] = overlay
+    }
+  }
+
+  suspend fun clearAllPreferences() {
+    context.dataStore.edit { prefs ->
+      prefs.clear()
     }
   }
 

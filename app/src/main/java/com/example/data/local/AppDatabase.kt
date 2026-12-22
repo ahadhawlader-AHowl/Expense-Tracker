@@ -97,6 +97,26 @@ interface ExpenseDao {
 
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun upsertProfile(entity: ProfileEntity)
+
+  @Query("DELETE FROM transactions")
+  suspend fun deleteAllTransactions()
+
+  @Query("DELETE FROM notes")
+  suspend fun deleteAllNotes()
+
+  @Query("DELETE FROM contact_profile")
+  suspend fun deleteAllProfiles()
+
+  @Query("DELETE FROM user_settings")
+  suspend fun deleteAllSettings()
+
+  @androidx.room.Transaction
+  suspend fun resetAllData() {
+    deleteAllTransactions()
+    deleteAllNotes()
+    deleteAllProfiles()
+    deleteAllSettings()
+  }
 }
 
 @Database(
