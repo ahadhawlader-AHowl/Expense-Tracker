@@ -256,7 +256,7 @@ fun SettingsScreen(
                 SettingsRow("About") {
                   subPage = SettingsSubPage.ABOUT
                 }
-                SettingsRow("Version", "Alpha 01.00", showChevron = false) {
+                SettingsRow("Version", "v 2.01", showChevron = false) {
                   versionInfoTrigger++
                 }
                 SettingsRow("Buy me a coffee") {
@@ -363,7 +363,7 @@ fun SettingsScreen(
           .padding(horizontal = 24.dp, vertical = 28.dp),
       ) {
         Text(
-          text = "Alpha 01.00",
+          text = "v 2.01",
           style = MaterialTheme.typography.bodyMedium,
           fontWeight = FontWeight.Medium,
           color = colors.ink,
